@@ -38,20 +38,21 @@ autoenc_ed <- function(input_size, encoding_size,
                        decoder_hidden_sizes = NULL,
                        activation = c("relu", "leaky_relu", "elu", "gelu", "selu", "tanh"),
                        output_activation = c("none", "relu", "sigmoid", "tanh", "softplus"),
-                       negative_slope = 0.2,
-                       batch_size = 32,
+                       batch_size = 1,
                        epochs = 100L,
                        num_epochs = NULL,
                        learning_rate = 0.001,
                        validation_strategy = c("static", "dynamic"),
                        stopping_rule = c("none", "patience", "sma", "ema", "h"),
-                       val_ratio = 0.3,
-                       patience = 100L,
-                       min_delta = 1e-4,
-                       sma_window = 5L,
+                       negative_slope = 0.01,
+                       val_ratio = 0.33,
+                       patience = 3L,
+                       min_delta = 0,
+                       sma_window = 30L,
                        ema_alpha = 0.2,
                        test_window = 30L,
-                       p_value = 0.05) {
+                       p_value = 0.05,
+                       reshuffle_freq = 1) {
   activation <- match.arg(activation)
   output_activation <- match.arg(output_activation)
   validation_strategy <- match.arg(validation_strategy)
@@ -77,6 +78,7 @@ autoenc_ed <- function(input_size, encoding_size,
   obj$ema_alpha <- ema_alpha
   obj$test_window <- test_window
   obj$p_value <- p_value
+  obj$reshuffle_freq <- reshuffle_freq
   class(obj) <- append("autoenc_ed", class(obj))
 
   obj
@@ -84,55 +86,44 @@ autoenc_ed <- function(input_size, encoding_size,
 
 #' @exportS3Method fit autoenc_ed
 fit.autoenc_ed <- function(obj, data, ...) {
-  if (!exists("autoenc_create"))
-    reticulate::source_python(system.file("python", "autoenc.py", package = "daltoolboxdp"))
-
+  dp <- .pydaltoolboxdp_module()
   if (is.null(obj$model)) {
-    obj$model <- autoenc_create(
-      obj$input_size,
-      obj$encoding_size,
+    obj$model <- dp$AutoencEd(
+      input_size = as.integer(obj$input_size),
+      encoding_size = as.integer(obj$encoding_size),
       encoder_hidden_sizes = obj$encoder_hidden_sizes,
       decoder_hidden_sizes = obj$decoder_hidden_sizes,
       activation = obj$activation,
       output_activation = obj$output_activation,
       negative_slope = obj$negative_slope,
+      batch_size = as.integer(obj$batch_size),
+      epochs = as.integer(obj$epochs),
+      learning_rate = obj$learning_rate,
       validation_strategy = obj$validation_strategy,
-      stopping_rule = obj$stopping_rule
+      stopping_rule = obj$stopping_rule,
+      val_ratio = obj$val_ratio,
+      patience = as.integer(obj$patience),
+      min_delta = obj$min_delta,
+      sma_window = as.integer(obj$sma_window),
+      ema_alpha = obj$ema_alpha,
+      test_window = as.integer(obj$test_window),
+      p_value = obj$p_value,
+      reshuffle_freq = as.integer(obj$reshuffle_freq)
     )
   }
 
-  result <- autoenc_fit(
-    obj$model,
-    data,
-    batch_size = obj$batch_size,
-    num_epochs = obj$epochs,
-    learning_rate = obj$learning_rate,
-    validation_strategy = obj$validation_strategy,
-    stopping_rule = obj$stopping_rule,
-    val_ratio = obj$val_ratio,
-    patience = obj$patience,
-    min_delta = obj$min_delta,
-    sma_window = obj$sma_window,
-    ema_alpha = obj$ema_alpha,
-    test_window = obj$test_window,
-    p_value = obj$p_value
-  )
-
-  obj$model <- result[[1]]
-  obj$train_loss <- result[[2]]
-  obj$val_loss <- result[[3]]
+  obj$model$fit(data)
+  obj$train_loss <- as.numeric(obj$model$train_loss_)
+  obj$val_loss <- as.numeric(obj$model$val_loss_)
 
   obj
 }
 
 #' @exportS3Method transform autoenc_ed
 transform.autoenc_ed <- function(obj, data, ...) {
-  if (!exists("autoenc_create"))
-    reticulate::source_python(system.file("python", "autoenc.py", package = "daltoolboxdp"))
-
   result <- NULL
   if (!is.null(obj$model)) {
-    result <- autoenc_encode_decode(obj$model, data, batch_size = obj$batch_size)
+    result <- obj$model$transform(data)
   }
   result
 }

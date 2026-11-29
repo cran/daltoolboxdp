@@ -20,19 +20,20 @@
 #'   `"sigmoid"`, `"none"`, `"relu"`, `"tanh"`, or `"softplus"`.
 #' @param reconstruction_loss Character. Reconstruction term used in the ELBO. One of
 #'   `"bce"` or `"mse"`.
-#' @param batch_size Integer. Mini-batch size used during training. Default is 32.
+#' @param batch_size Integer. Mini-batch size used during training. Default is 1.
 #' @param epochs Integer. Maximum number of training epochs. Default is 100.
 #' @param num_epochs Deprecated compatibility alias for `epochs`. If informed, it overrides `epochs`.
 #' @param learning_rate Numeric. Optimizer learning rate. Default is 0.001.
 #' @param validation_strategy Character. One of `static` or `dynamic`.
 #' @param stopping_rule Character. One of `none`, `patience`, `sma`, `ema`, or `h`.
-#' @param val_ratio Numeric. Validation fraction used when validation is enabled. Default is 0.3.
-#' @param patience Integer. Early stopping patience. Default is 100.
-#' @param min_delta Numeric. Minimum improvement to reset early stopping. Default is 1e-4.
-#' @param sma_window Integer. Window size used by `sma`. Default is 5.
+#' @param val_ratio Numeric. Validation fraction used when validation is enabled. Default is 0.33.
+#' @param patience Integer. Early stopping patience. Default is 3.
+#' @param min_delta Numeric. Minimum improvement to reset early stopping. Default is 0.
+#' @param sma_window Integer. Window size used by `sma`. Default is 30.
 #' @param ema_alpha Numeric. Smoothing factor used by `ema`. Default is 0.2.
 #' @param test_window Integer. Window size used by `h`. Default is 30.
 #' @param p_value Numeric. Significance threshold used by `h`. Default is 0.05.
+#' @param reshuffle_freq Integer. Epoch interval for resampling dynamic validation splits. Default is 1.
 #' @return A `autoenc_variational_e` object.
 #'
 #' @references
@@ -59,22 +60,23 @@ autoenc_variational_e <- function(input_size, encoding_size,
                                   encoder_hidden_sizes = c(64L, 32L),
                                   decoder_hidden_sizes = NULL,
                                   activation = c("leaky_relu", "relu", "elu", "gelu", "tanh"),
-                                  negative_slope = 0.2,
                                   output_activation = c("sigmoid", "none", "relu", "tanh", "softplus"),
                                   reconstruction_loss = c("bce", "mse"),
-                                  batch_size = 32,
+                                  batch_size = 1,
                                   epochs = 100L,
                                   num_epochs = NULL,
                                   learning_rate = 0.001,
                                   validation_strategy = c("static", "dynamic"),
                                   stopping_rule = c("none", "patience", "sma", "ema", "h"),
-                                  val_ratio = 0.3,
-                                  patience = 100L,
-                                  min_delta = 1e-4,
-                                  sma_window = 5L,
+                                  negative_slope = 0.01,
+                                  val_ratio = 0.33,
+                                  patience = 3L,
+                                  min_delta = 0,
+                                  sma_window = 30L,
                                   ema_alpha = 0.2,
                                   test_window = 30L,
-                                  p_value = 0.05) {
+                                  p_value = 0.05,
+                                  reshuffle_freq = 1) {
   activation <- match.arg(activation)
   output_activation <- match.arg(output_activation)
   reconstruction_loss <- match.arg(reconstruction_loss)
@@ -102,6 +104,7 @@ autoenc_variational_e <- function(input_size, encoding_size,
   obj$ema_alpha <- ema_alpha
   obj$test_window <- test_window
   obj$p_value <- p_value
+  obj$reshuffle_freq <- reshuffle_freq
   class(obj) <- append("autoenc_variational_e", class(obj))
 
   obj
@@ -109,56 +112,45 @@ autoenc_variational_e <- function(input_size, encoding_size,
 
 #' @exportS3Method fit autoenc_variational_e
 fit.autoenc_variational_e <- function(obj, data, ...) {
-  if (!exists("autoenc_variational_create"))
-    reticulate::source_python(system.file("python", "autoenc_variational.py", package = "daltoolboxdp"))
-
+  dp <- .pydaltoolboxdp_module()
   if (is.null(obj$model)) {
-    obj$model <- autoenc_variational_create(
-      obj$input_size,
-      obj$encoding_size,
+    obj$model <- dp$AutoencVariationalE(
+      input_size = as.integer(obj$input_size),
+      encoding_size = as.integer(obj$encoding_size),
       encoder_hidden_sizes = obj$encoder_hidden_sizes,
       decoder_hidden_sizes = obj$decoder_hidden_sizes,
       activation = obj$activation,
       negative_slope = obj$negative_slope,
       output_activation = obj$output_activation,
       reconstruction_loss = obj$reconstruction_loss,
+      batch_size = as.integer(obj$batch_size),
+      epochs = as.integer(obj$epochs),
+      learning_rate = obj$learning_rate,
       validation_strategy = obj$validation_strategy,
-      stopping_rule = obj$stopping_rule
+      stopping_rule = obj$stopping_rule,
+      val_ratio = obj$val_ratio,
+      patience = as.integer(obj$patience),
+      min_delta = obj$min_delta,
+      sma_window = as.integer(obj$sma_window),
+      ema_alpha = obj$ema_alpha,
+      test_window = as.integer(obj$test_window),
+      p_value = obj$p_value,
+      reshuffle_freq = as.integer(obj$reshuffle_freq)
     )
   }
 
-  result <- autoenc_variational_fit(
-    obj$model,
-    data,
-    batch_size = obj$batch_size,
-    num_epochs = obj$epochs,
-    learning_rate = obj$learning_rate,
-    validation_strategy = obj$validation_strategy,
-    stopping_rule = obj$stopping_rule,
-    val_ratio = obj$val_ratio,
-    patience = obj$patience,
-    min_delta = obj$min_delta,
-    sma_window = obj$sma_window,
-    ema_alpha = obj$ema_alpha,
-    test_window = obj$test_window,
-    p_value = obj$p_value
-  )
-
-  obj$model <- result[[1]]
-  obj$train_loss <- result[[2]]
-  obj$val_loss <- result[[3]]
+  obj$model$fit(data)
+  obj$train_loss <- as.numeric(obj$model$train_loss_)
+  obj$val_loss <- as.numeric(obj$model$val_loss_)
 
   obj
 }
 
 #' @exportS3Method transform autoenc_variational_e
 transform.autoenc_variational_e <- function(obj, data, ...) {
-  if (!exists("autoenc_variational_create"))
-    reticulate::source_python(system.file("python", "autoenc_variational.py", package = "daltoolboxdp"))
-
   result <- NULL
   if (!is.null(obj$model)) {
-    result <- autoenc_variational_encode(obj$model, data)
+    result <- obj$model$transform(data)
   }
   result
 }

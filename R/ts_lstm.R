@@ -22,7 +22,7 @@
 #' @param sequence_length Optional integer. Number of time steps represented by each row. `input_size`
 #'   must be divisible by `sequence_length`. If `NULL`, it defaults to `input_size`.
 #' @param num_layers Integer. Number of LSTM layers.
-#' @param dropout Numeric. Recurrent dropout applied between LSTM layers when `num_layers > 1`.
+#' @param dropout Numeric. Recurrent dropout applied between LSTM layers when `num_layers > 1`. Default is `0`
 #' @param bidirectional Logical. Whether the LSTM is bidirectional.
 #' @param mlp_hidden_sizes Integer vector. Hidden sizes of the dense head applied after the LSTM output.
 #' @param activation Character. Activation function used in the dense head. One of
@@ -31,6 +31,7 @@
 #' @param lr Numeric. Optimizer learning rate.
 #' @param validation_strategy Character. One of `static` or `dynamic`.
 #' @param stopping_rule Character. One of `none`, `patience`, `sma`, `ema`, or `h`.
+#' @param negative_slope Numeric. Negative slope used when `activation = "leaky_relu"`.
 #' @param val_ratio Numeric. Validation fraction used when validation is enabled.
 #' @param batch_size Integer. Mini-batch size.
 #' @param patience Integer. Early stopping patience.
@@ -39,6 +40,7 @@
 #' @param ema_alpha Numeric. Smoothing factor used by `ema`.
 #' @param test_window Integer. Window size used by `h`.
 #' @param p_value Numeric. Significance threshold used by `h`.
+#' @param reshuffle_freq Integer. Epoch interval for resampling dynamic validation splits. Default is 1.
 #' @return A `ts_lstm` object.
 #' @examples
 #' \dontrun{
@@ -71,14 +73,16 @@ ts_lstm <- function(preprocess = NA,
                     lr = 0.001,
                     validation_strategy = c("static", "dynamic"),
                     stopping_rule = c("none", "patience", "sma", "ema", "h"),
-                    val_ratio = 0.2,
-                    batch_size = 8L,
-                    patience = 100L,
-                    min_delta = 1e-4,
-                    sma_window = 5L,
+                    negative_slope = 0.01,
+                    val_ratio = 0.33,
+                    batch_size = 1L,
+                    patience = 3L,
+                    min_delta = 0,
+                    sma_window = 30L,
                     ema_alpha = 0.2,
                     test_window = 30L,
-                    p_value = 0.05) {
+                    p_value = 0.05,
+                    reshuffle_freq = 1) {
   activation <- match.arg(activation)
   validation_strategy <- match.arg(validation_strategy)
   stopping_rule <- match.arg(stopping_rule)
@@ -95,6 +99,7 @@ ts_lstm <- function(preprocess = NA,
   obj$lr <- as.numeric(lr)
   obj$validation_strategy <- validation_strategy
   obj$stopping_rule <- stopping_rule
+  obj$negative_slope <- as.numeric(negative_slope)
   obj$val_ratio <- as.numeric(val_ratio)
   obj$batch_size <- as.integer(batch_size)
   obj$patience <- as.integer(patience)
@@ -103,6 +108,7 @@ ts_lstm <- function(preprocess = NA,
   obj$ema_alpha <- as.numeric(ema_alpha)
   obj$test_window <- as.integer(test_window)
   obj$p_value <- as.numeric(p_value)
+  obj$reshuffle_freq <- as.integer(reshuffle_freq)
   class(obj) <- append("ts_lstm", class(obj))
 
   obj
@@ -111,13 +117,12 @@ ts_lstm <- function(preprocess = NA,
 #' @importFrom tspredit do_fit
 #' @exportS3Method do_fit ts_lstm
 do_fit.ts_lstm <- function(obj, x, y) {
-  if (!exists("ts_lstm_create"))
-    reticulate::source_python(system.file("python", "ts_lstm.py", package = "daltoolboxdp"))
+  dp <- .pydaltoolboxdp_module()
 
   if (is.null(obj$model)) {
-    obj$model <- ts_lstm_create(
-      obj$hidden_size,
-      obj$input_size,
+    obj$model <- dp$TsLstm(
+      hidden_size = obj$hidden_size,
+      input_size = obj$input_size,
       sequence_length = obj$sequence_length,
       num_layers = obj$num_layers,
       dropout = obj$dropout,
@@ -125,30 +130,23 @@ do_fit.ts_lstm <- function(obj, x, y) {
       mlp_hidden_sizes = obj$mlp_hidden_sizes,
       activation = obj$activation,
       validation_strategy = obj$validation_strategy,
-      stopping_rule = obj$stopping_rule
+      stopping_rule = obj$stopping_rule,
+      negative_slope = obj$negative_slope,
+      epochs = obj$epochs,
+      lr = obj$lr,
+      val_ratio = obj$val_ratio,
+      batch_size = obj$batch_size,
+      patience = obj$patience,
+      min_delta = obj$min_delta,
+      sma_window = obj$sma_window,
+      ema_alpha = obj$ema_alpha,
+      test_window = obj$test_window,
+      p_value = obj$p_value,
+      reshuffle_freq = obj$reshuffle_freq
     )
   }
 
-  df_train <- as.data.frame(x)
-  # Keep the target column as a plain vector for the Python backend.
-  df_train$t0 <- as.vector(y)
-
-  obj$model <- ts_lstm_fit(
-    obj$model,
-    df_train,
-    n_epochs = obj$epochs,
-    lr = obj$lr,
-    validation_strategy = obj$validation_strategy,
-    stopping_rule = obj$stopping_rule,
-    val_ratio = obj$val_ratio,
-    batch_size = obj$batch_size,
-    patience = obj$patience,
-    min_delta = obj$min_delta,
-    sma_window = obj$sma_window,
-    ema_alpha = obj$ema_alpha,
-    test_window = obj$test_window,
-    p_value = obj$p_value
-  )
+  obj$model$fit(as.data.frame(x), as.vector(y))
 
   obj$train_loss_hist <- obj$model$train_loss_hist
   obj$val_loss_hist <- obj$model$val_loss_hist
@@ -159,12 +157,5 @@ do_fit.ts_lstm <- function(obj, x, y) {
 #' @importFrom tspredit do_predict
 #' @exportS3Method do_predict ts_lstm
 do_predict.ts_lstm <- function(obj, x) {
-  if (!exists("ts_lstm_predict"))
-    reticulate::source_python(system.file("python", "ts_lstm.py", package = "daltoolboxdp"))
-
-  x_values <- as.data.frame(x)
-  x_values$t0 <- 0
-  # Return only the numeric forecast path expected by tspredit and downstream
-  # wrappers such as harbinger.
-  as.vector(ts_lstm_predict(obj$model, x_values, batch_size = obj$batch_size))
+  as.vector(obj$model$predict(as.data.frame(x)))
 }
