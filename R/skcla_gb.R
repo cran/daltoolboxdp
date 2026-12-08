@@ -11,10 +11,12 @@
 #' @param min_samples_split Minimum number of samples required to split an internal node.
 #' @param min_samples_leaf Minimum number of samples required to be at a leaf node.
 #' @param loss Loss function to be optimized. One of `"log_loss"` or `"exponential"`.
+#' @param incremental Logical. Whether repeated calls to `fit()` append `n_estimators` boosting stages via `warm_start = TRUE` (`TRUE`, default) or retrain from scratch (`FALSE`).
 #' @return A `skcla_gb` classifier object.
 #'
 #' @references
-#' Friedman, J. H. (2001). Greedy Function Approximation: A Gradient Boosting Machine.
+#' Friedman, J. H. (2001). Greedy Function Approximation: A Gradient Boosting
+#' Machine. Annals of Statistics, 29(5):1189-1232.
 #' @examples
 #' \dontrun{
 #' data(iris)
@@ -37,7 +39,8 @@ skcla_gb <- function(attribute, slevels,
                      subsample = 1,
                      min_samples_split = 2,
                      min_samples_leaf = 1,
-                     loss = c("log_loss", "exponential")) {
+                     loss = c("log_loss", "exponential"),
+                     incremental = TRUE) {
   loss <- match.arg(loss)
 
   obj <- classification(attribute, slevels)
@@ -49,7 +52,8 @@ skcla_gb <- function(attribute, slevels,
     subsample = as.numeric(subsample),
     min_samples_split = as.integer(min_samples_split),
     min_samples_leaf = as.integer(min_samples_leaf),
-    loss = loss
+    loss = loss,
+    incremental = as.logical(incremental)
   )
   obj <- c(obj, objex)
   class(obj) <- c("skcla_gb", cobj)
@@ -71,8 +75,11 @@ fit.skcla_gb <- function(obj, data, ...) {
       subsample = obj$subsample,
       min_samples_split = obj$min_samples_split,
       min_samples_leaf = obj$min_samples_leaf,
-      loss = obj$loss
+      loss = obj$loss,
+      incremental = isTRUE(obj$incremental)
     )
+  } else {
+    obj <- .sync_py_model(obj)
   }
 
   prepared <- prepare_skcla_fit(obj, data)

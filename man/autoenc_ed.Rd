@@ -25,7 +25,8 @@ autoenc_ed(
   ema_alpha = 0.2,
   test_window = 30L,
   p_value = 0.05,
-  reshuffle_freq = 1
+  reshuffle_freq = 1,
+  incremental = TRUE
 )
 }
 \arguments{
@@ -74,6 +75,8 @@ decoder. If \code{NULL}, the decoder mirrors \code{encoder_hidden_sizes} in reve
 \item{p_value}{Numeric. Significance threshold used by \code{h}. Default is 0.05.}
 
 \item{reshuffle_freq}{Integer. Epoch interval for resampling dynamic validation splits. Default is 1.}
+
+\item{incremental}{Logical. Whether repeated calls to \code{fit()} continue training from existing weights (\code{TRUE}, default) or reinitialize the model from scratch (\code{FALSE}).}
 }
 \value{
 A \code{autoenc_ed} object.
@@ -104,6 +107,8 @@ mean((X - X_hat)^2)
 
 }
 \references{
-Hinton, G. E., & Salakhutdinov, R. R. (2006). Reducing the Dimensionality of Data with Neural Networks.
-Paszke, A., et al. (2019). PyTorch: An Imperative Style, High-Performance Deep Learning Library.
+Hinton, G. E., and Salakhutdinov, R. R. (2006). Reducing the Dimensionality
+of Data with Neural Networks. Science, 313(5786):504-507. Paszke, A., et al.
+(2019). PyTorch: An Imperative Style, High-Performance Deep Learning
+Library. NeurIPS 32.
 }

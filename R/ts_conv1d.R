@@ -45,7 +45,12 @@
 #' @param test_window Integer. Window size used by `h`.
 #' @param p_value Numeric. Significance threshold used by `h`.
 #' @param reshuffle_freq Integer. Epoch interval for resampling dynamic validation splits. Default is 1.
+#' @param incremental Logical. Whether repeated calls to `fit()` continue training from existing weights (`TRUE`, default) or reinitialize the model from scratch (`FALSE`).
 #' @return A `ts_conv1d` object.
+#' @references
+#' Bai, S., Kolter, J. Z., and Koltun, V. (2018). An Empirical Evaluation of
+#' Generic Convolutional and Recurrent Networks for Sequence Modeling.
+#' arXiv:1803.01271. Paszke, A., et al. (2019). PyTorch. NeurIPS 32.
 #' @examples
 #' \dontrun{
 #' library(daltoolboxdp)
@@ -86,7 +91,8 @@ ts_conv1d <- function(preprocess = NA,
                       ema_alpha = 0.2,
                       test_window = 30L,
                       p_value = 0.05,
-                      reshuffle_freq = 1) {
+                      reshuffle_freq = 1,
+                      incremental = TRUE) {
   pooling <- match.arg(pooling)
   activation <- match.arg(activation)
   validation_strategy <- match.arg(validation_strategy)
@@ -116,6 +122,7 @@ ts_conv1d <- function(preprocess = NA,
   obj$test_window <- as.integer(test_window)
   obj$p_value <- as.numeric(p_value)
   obj$reshuffle_freq <- as.integer(reshuffle_freq)
+  obj$incremental <- as.logical(incremental)
   class(obj) <- append("ts_conv1d", class(obj))
   obj
 }
@@ -150,8 +157,11 @@ do_fit.ts_conv1d <- function(obj, x, y) {
       ema_alpha = obj$ema_alpha,
       test_window = obj$test_window,
       p_value = obj$p_value,
-      reshuffle_freq = obj$reshuffle_freq
+      reshuffle_freq = obj$reshuffle_freq,
+      incremental = isTRUE(obj$incremental)
     )
+  } else {
+    obj <- .sync_py_model(obj)
   }
 
   obj$model$fit(as.data.frame(x), as.vector(y))

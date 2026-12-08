@@ -5,9 +5,10 @@
 
 <!-- badges: start -->
 
+[![CRAN status](https://www.r-pkg.org/badges/version/daltoolboxdp)](https://CRAN.R-project.org/package=daltoolboxdp)
+![CRAN Downloads](https://cranlogs.r-pkg.org/badges/daltoolboxdp)
 ![GitHub
 Stars](https://img.shields.io/github/stars/cefet-rj-dal/daltoolboxdp?logo=Github)
-![CRAN Downloads](https://cranlogs.r-pkg.org/badges/daltoolboxdp)
 <!-- badges: end -->
 
 daltoolboxdp provides the **Deep ++** extension layer for `daltoolbox`,
@@ -58,16 +59,18 @@ Rendered examples are available in the
 collection, with thematic subcollections:
 
 - Autoencoders - autoencoders for time-series windows: simple,
-  convolutional, denoising, LSTM, stacked, and variational variants, in
-  both encode and encode-decode forms.
+  convolutional, denoising, LSTM, stacked, variational, and adversarial
+  variants, in both encode and encode-decode forms.
 - Classification - classification wrappers backed by Python libraries,
-  including scikit-learn and PyTorch neural models.
-- Regression - regression wrappers backed by Python libraries, currently
-  including the PyTorch MLP regressor.
+  including scikit-learn gradient boosting and PyTorch neural models
+  (MLP, tabular ResNet, and FT-Transformer).
+- Regression - regression wrappers backed by Python libraries, including
+  the PyTorch MLP, tabular ResNet, and FT-Transformer regressors.
 - Time Series - time-series examples for encoding, reconstruction, and
-  direct forecasting with PyTorch models.
-- Anomalies - LSTM/Conv1D residual detectors and seven autoencoder
-  reconstruction variants.
+  direct forecasting with PyTorch models (MLP, Conv1D, GRU, LSTM, TCN,
+  N-BEATS, and PatchTST).
+- Anomalies - LSTM/Conv1D residual detectors, seven autoencoder
+  reconstruction variants, and the TranAD transformer detector.
 - Change Points - adaptive Waypoint with dense, LSTM, and convolutional
   autoencoders.
 
@@ -84,25 +87,15 @@ install.packages("daltoolboxdp")
 To install the development version from GitHub:
 
 ``` r
-library(devtools)
-devtools::install_github("cefet-rj-dal/daltoolboxdp", force = TRUE, dependencies = FALSE, upgrade = "never")
+# install.packages("pak")
+pak::pak("cefet-rj-dal/daltoolboxdp")
 ```
 
-`daltoolboxdp` does not embed a Python backend. The environment selected
-by `reticulate` must also contain a compatible `pydaltoolboxdp`
-installation:
-
-``` r
-reticulate::py_install("pydaltoolboxdp", pip = TRUE)
-```
-
-| `pydaltoolboxdp` | Compatible R layer | Deep ++ coverage |
-|----|----|----|
-| 0.5.x | `daltoolboxdp` 1.3.767 from `main` | autoencoders, tabular models, and time-series forecasting |
-| 0.6.x | `daltoolboxdp` 1.3.767 from `main` | adds deep anomaly and Waypoint change-point detection |
-
-`pydaltoolboxdp` 0.6.0 is available from PyPI and supplies the Python
-implementation used by the R adapters through `reticulate`.
+`daltoolboxdp` delegates its Python backend to
+[`pydaltoolboxdp`](https://pypi.org/project/pydaltoolboxdp/) through
+`reticulate`. All PyTorch-backed models support incremental learning via
+`incremental = TRUE` (the default), preserving weights across successive
+`fit()` calls.
 
 ------------------------------------------------------------------------
 

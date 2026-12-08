@@ -30,7 +30,8 @@ ts_conv1d(
   ema_alpha = 0.2,
   test_window = 30L,
   p_value = 0.05,
-  reshuffle_freq = 1
+  reshuffle_freq = 1,
+  incremental = TRUE
 )
 }
 \arguments{
@@ -91,6 +92,8 @@ as \code{input_size / in_channels}.}
 \item{p_value}{Numeric. Significance threshold used by \code{h}.}
 
 \item{reshuffle_freq}{Integer. Epoch interval for resampling dynamic validation splits. Default is 1.}
+
+\item{incremental}{Logical. Whether repeated calls to \code{fit()} continue training from existing weights (\code{TRUE}, default) or reinitialize the model from scratch (\code{FALSE}).}
 }
 \value{
 A \code{ts_conv1d} object.
@@ -122,4 +125,9 @@ model <- ts_conv1d(
   epochs = 100L
 )
 }
+}
+\references{
+Bai, S., Kolter, J. Z., and Koltun, V. (2018). An Empirical Evaluation of
+Generic Convolutional and Recurrent Networks for Sequence Modeling.
+arXiv:1803.01271. Paszke, A., et al. (2019). PyTorch. NeurIPS 32.
 }

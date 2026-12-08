@@ -24,7 +24,8 @@ autoenc_conv_ed(
   ema_alpha = 0.2,
   test_window = 30L,
   p_value = 0.05,
-  reshuffle_freq = 1
+  reshuffle_freq = 1,
+  incremental = TRUE
 )
 }
 \arguments{
@@ -67,6 +68,8 @@ autoenc_conv_ed(
 \item{p_value}{Numeric. Significance threshold used by \code{h}. Default is 0.05.}
 
 \item{reshuffle_freq}{Integer. Epoch interval for resampling dynamic validation splits. Default is 1.}
+
+\item{incremental}{Logical. Whether repeated calls to \code{fit()} continue training from existing weights (\code{TRUE}, default) or reinitialize the model from scratch (\code{FALSE}).}
 }
 \value{
 A \code{autoenc_conv_ed} object.
@@ -87,4 +90,9 @@ mean((X - X_hat)^2)
 
 # See:
 # https://github.com/cefet-rj-dal/daltoolbox/blob/main/autoencoder/autoenc_conv_ed.md
+}
+\references{
+Masci, J., Meier, U., Ciresan, D., and Schmidhuber, J. (2011). Stacked
+Convolutional Auto-Encoders for Hierarchical Feature Extraction. ICANN 2011,
+52-59.
 }
